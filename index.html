@@ -1,0 +1,1424 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wallet Transaction Analyzer — GHL</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d2e;
+      --surface2: #222538;
+      --border: #2d3050;
+      --accent: #6366f1;
+      --accent2: #10b981;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 32px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    header h1 { font-size: 1.2rem; font-weight: 700; }
+    header span { font-size: 1.4rem; }
+    .badge {
+      background: var(--accent);
+      color: #fff;
+      font-size: 0.7rem;
+      padding: 2px 8px;
+      border-radius: 20px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+    }
+
+    /* ── Upload zone ── */
+    #upload-section {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: calc(100vh - 65px);
+      padding: 32px;
+    }
+    #drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 64px 80px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+      background: var(--surface);
+      max-width: 540px;
+      width: 100%;
+    }
+    #drop-zone:hover, #drop-zone.drag-over {
+      border-color: var(--accent);
+      background: rgba(99,102,241,0.06);
+    }
+    #drop-zone .icon { font-size: 3rem; margin-bottom: 16px; }
+    #drop-zone h2 { font-size: 1.2rem; margin-bottom: 8px; }
+    #drop-zone p { color: var(--muted); font-size: 0.9rem; margin-bottom: 20px; }
+    .btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 10px 24px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    .btn:hover { opacity: 0.85; }
+    .btn-outline {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .btn-outline:hover { border-color: var(--accent); color: var(--text); }
+    #file-input { display: none; }
+    #upload-hint { color: var(--muted); font-size: 0.8rem; margin-top: 12px; }
+    #file-list { width: 100%; }
+    .file-chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      background: rgba(99,102,241,0.1);
+      border: 1px solid rgba(99,102,241,0.25);
+      border-radius: 6px;
+      font-size: 0.8rem;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+    .file-chip .chip-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .file-chip .chip-size { color: var(--muted); flex-shrink: 0; }
+
+    /* ── Progress ── */
+    #progress-section {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      min-height: calc(100vh - 65px);
+      flex-direction: column;
+      gap: 16px;
+    }
+    .progress-bar-outer {
+      width: 360px;
+      height: 6px;
+      background: var(--surface2);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .progress-bar-inner {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      border-radius: 4px;
+      transition: width 0.3s;
+      width: 0%;
+    }
+    #progress-label { color: var(--muted); font-size: 0.9rem; }
+
+    /* ── Dashboard ── */
+    #dashboard { display: none; padding: 24px 32px; }
+    .dashboard-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .dashboard-header h2 { font-size: 1.3rem; font-weight: 700; }
+    .meta-info { color: var(--muted); font-size: 0.82rem; }
+
+    /* ── KPI cards ── */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+    .kpi-card .label { color: var(--muted); font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
+    .kpi-card .value { font-size: 1.6rem; font-weight: 700; }
+    .kpi-card .sub { color: var(--muted); font-size: 0.8rem; margin-top: 4px; }
+    .kpi-card.accent { border-color: var(--accent); }
+    .kpi-card.green { border-color: var(--accent2); }
+    .kpi-card.warn { border-color: var(--warn); }
+    .kpi-card.danger { border-color: var(--danger); }
+
+    /* ── Alerts ── */
+    .alert-grid { display: flex; flex-direction: column; gap: 10px; margin-bottom: 28px; }
+    .alert-card {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 18px;
+    }
+    .alert-card.high { border-left: 4px solid var(--danger); }
+    .alert-card.medium { border-left: 4px solid var(--warn); }
+    .alert-card.low { border-left: 4px solid var(--accent2); }
+    .alert-icon { font-size: 1.2rem; flex-shrink: 0; margin-top: 1px; }
+    .alert-title { font-size: 0.85rem; font-weight: 700; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .alert-desc { font-size: 0.85rem; color: var(--muted); line-height: 1.5; }
+
+    /* ── Charts grid ── */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      margin-bottom: 28px;
+    }
+    @media (max-width: 900px) { .charts-grid { grid-template-columns: 1fr; } }
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+    .chart-card h3 { font-size: 0.9rem; font-weight: 700; margin-bottom: 16px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .chart-wrap { position: relative; height: 260px; }
+    .chart-wrap-tall { position: relative; height: 360px; }
+
+    /* ── Tables ── */
+    .table-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 20px;
+      overflow-x: auto;
+    }
+    .table-card h3 { font-size: 0.9rem; font-weight: 700; margin-bottom: 16px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th { text-align: left; color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; padding: 8px 12px; border-bottom: 1px solid var(--border); font-weight: 600; }
+    td { padding: 10px 12px; border-bottom: 1px solid rgba(45,48,80,0.5); }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(99,102,241,0.04); }
+    .rank { color: var(--muted); font-weight: 600; }
+    .pct-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .pct-bar-fill {
+      height: 6px;
+      background: var(--accent);
+      border-radius: 3px;
+      min-width: 2px;
+    }
+    .tag {
+      display: inline-block;
+      font-size: 0.7rem;
+      padding: 2px 8px;
+      border-radius: 20px;
+      font-weight: 600;
+    }
+    .tag-email { background: rgba(99,102,241,0.2); color: #a5b4fc; }
+    .tag-recharge { background: rgba(16,185,129,0.2); color: #6ee7b7; }
+    .tag-verify { background: rgba(245,158,11,0.2); color: #fcd34d; }
+    .tag-notif { background: rgba(148,163,184,0.15); color: #cbd5e1; }
+    .tag-tss { background: rgba(59,130,246,0.2); color: #93c5fd; cursor: pointer; }
+    .tag-mck { background: rgba(168,85,247,0.2); color: #d8b4fe; cursor: pointer; }
+    .tag-none { background: rgba(148,163,184,0.08); color: var(--muted); border: 1px dashed var(--border); cursor: pointer; }
+    .tag-none:hover { border-color: var(--accent); color: var(--text); }
+
+    /* ── Label filter bar ── */
+    .label-filter-bar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .label-filter-bar span { color: var(--muted); font-size: 0.82rem; margin-right: 4px; }
+    .filter-btn {
+      padding: 5px 14px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .filter-btn:hover { border-color: var(--accent); color: var(--text); }
+    .filter-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .filter-btn.active-tss { background: rgba(59,130,246,0.25); border-color: #3b82f6; color: #93c5fd; }
+    .filter-btn.active-mck { background: rgba(168,85,247,0.25); border-color: #a855f7; color: #d8b4fe; }
+    .filter-btn.active-none { background: rgba(148,163,184,0.15); border-color: var(--muted); color: var(--text); }
+
+    /* ── Projections ── */
+    .proj-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+    @media (max-width: 700px) { .proj-grid { grid-template-columns: 1fr; } }
+    .proj-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      text-align: center;
+    }
+    .proj-card .period { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
+    .proj-card .amount { font-size: 2rem; font-weight: 800; }
+    .proj-card .note { color: var(--muted); font-size: 0.75rem; margin-top: 4px; }
+
+    /* ── Section headers ── */
+    .section-title {
+      font-size: 1rem;
+      font-weight: 700;
+      margin-bottom: 16px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .text-green { color: var(--accent2); }
+    .text-warn { color: var(--warn); }
+    .text-danger { color: var(--danger); }
+    .text-muted { color: var(--muted); }
+  </style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <span>🎛️</span>
+  <h1>Wallet Transaction Analyzer</h1>
+  <span class="badge">GHL</span>
+</header>
+
+<!-- UPLOAD -->
+<section id="upload-section">
+  <div id="drop-zone">
+    <div class="icon">📂</div>
+    <h2>Sube tus exports de wallet GHL</h2>
+    <p>Arrastra uno o varios archivos CSV aquí, o haz clic para buscarlos</p>
+    <button class="btn" onclick="document.getElementById('file-input').click()">Seleccionar archivos CSV</button>
+    <input type="file" id="file-input" accept=".csv" multiple />
+    <div id="file-list" style="margin-top:14px;display:none;text-align:left;max-height:120px;overflow-y:auto"></div>
+  </div>
+  <p id="upload-hint">Soporta múltiples exportaciones de GoHighLevel Wallet Transactions — se fusionan automáticamente</p>
+</section>
+
+<!-- PROGRESS -->
+<section id="progress-section">
+  <div style="font-size: 2rem">⚙️</div>
+  <div id="progress-label">Procesando...</div>
+  <div class="progress-bar-outer">
+    <div class="progress-bar-inner" id="progress-bar"></div>
+  </div>
+</section>
+
+<!-- DASHBOARD -->
+<section id="dashboard">
+  <div class="dashboard-header">
+    <div>
+      <h2>📊 Reporte de Análisis — Wallet GHL</h2>
+      <p class="meta-info" id="meta-info">Cargando...</p>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button class="btn" onclick="exportPDF()" id="btn-pdf">⬇️ Exportar PDF</button>
+      <button class="btn btn-outline" onclick="exportMarkdown()">⬇️ Exportar Markdown</button>
+      <button class="btn btn-outline" onclick="resetApp()">📂 Nuevo archivo</button>
+    </div>
+  </div>
+
+  <!-- ALERTS -->
+  <div id="alerts-container" style="margin-bottom:28px"></div>
+
+  <!-- KPI CARDS -->
+  <div class="kpi-grid" id="kpi-grid"></div>
+
+  <!-- CHARTS -->
+  <div class="section-title">📈 Análisis Visual</div>
+  <div class="charts-grid">
+    <div class="chart-card">
+      <h3>Gasto por Cliente (Top 10)</h3>
+      <div class="chart-wrap"><canvas id="chart-clients"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>Distribución por Tipo</h3>
+      <div class="chart-wrap"><canvas id="chart-types"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>Tendencia Diaria (Transacciones)</h3>
+      <div class="chart-wrap"><canvas id="chart-daily"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>Actividad por Hora del Día</h3>
+      <div class="chart-wrap"><canvas id="chart-hourly"></canvas></div>
+    </div>
+  </div>
+
+  <!-- PROYECCIONES -->
+  <div class="section-title">📅 Proyecciones de Presupuesto</div>
+  <div class="proj-grid" id="proj-grid"></div>
+
+  <!-- TABLA CLIENTES -->
+  <div class="section-title">👥 Desglose por Cliente</div>
+  <div class="label-filter-bar">
+    <span>Filtrar:</span>
+    <button class="filter-btn active" data-filter="all" onclick="setLabelFilter('all')">Todos</button>
+    <button class="filter-btn" data-filter="TSS" onclick="setLabelFilter('TSS')">TSS</button>
+    <button class="filter-btn" data-filter="MCK" onclick="setLabelFilter('MCK')">MCK</button>
+    <button class="filter-btn" data-filter="none" onclick="setLabelFilter('none')">Sin etiqueta</button>
+  </div>
+  <div class="table-card">
+    <table id="table-clients">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Cliente / Location</th>
+          <th>Etiqueta</th>
+          <th>Transacciones</th>
+          <th>Gasto Total</th>
+          <th>% del Total</th>
+          <th>Costo/Tx</th>
+          <th>Promedio Diario</th>
+        </tr>
+      </thead>
+      <tbody id="tbody-clients"></tbody>
+    </table>
+  </div>
+
+  <!-- TABLA TIPOS -->
+  <div class="section-title">🏷️ Por Tipo de Transacción</div>
+  <div class="table-card">
+    <table>
+      <thead>
+        <tr><th>Tipo</th><th>Cantidad</th><th>Gasto Total</th><th>Costo Unitario</th><th>% del Total</th></tr>
+      </thead>
+      <tbody id="tbody-types"></tbody>
+    </table>
+  </div>
+
+  <!-- TABLA DIARIA -->
+  <div class="section-title">📅 Tendencia Diaria</div>
+  <div class="table-card">
+    <table>
+      <thead>
+        <tr><th>Fecha</th><th>Transacciones</th><th>Gasto</th><th>Balance Final</th></tr>
+      </thead>
+      <tbody id="tbody-daily"></tbody>
+    </table>
+  </div>
+
+  <!-- RECARGAS -->
+  <div class="section-title" id="recharges-title" style="display:none">💳 Recargas de Wallet</div>
+  <div class="table-card" id="recharges-card" style="display:none">
+    <table>
+      <thead><tr><th>Fecha</th><th>Monto</th><th>Balance Posterior</th><th>Descripción</th></tr></thead>
+      <tbody id="tbody-recharges"></tbody>
+    </table>
+  </div>
+</section>
+
+<script>
+// ── Utils ──────────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const fmt = (n, dec=4) => '$' + Number(n).toFixed(dec);
+const fmtN = n => Number(n).toLocaleString('es-ES');
+const fmtPct = n => Number(n).toFixed(2) + '%';
+
+function parseGHLDate(str) {
+  if (!str) return null;
+  // Remove ordinal suffixes: 1st, 2nd, 3rd, 4th, 23rd etc.
+  const cleaned = str.replace(/(\d+)(st|nd|rd|th)/g, '$1').trim();
+  // "Feb 23 2026, 12:00:11 PM"
+  const d = new Date(cleaned);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function parseAmount(v) {
+  if (v === null || v === undefined) return 0;
+  const s = String(v).replace(/['"$,]/g, '').trim();
+  return parseFloat(s) || 0;
+}
+
+function setProgress(pct, label) {
+  $('progress-bar').style.width = pct + '%';
+  $('progress-label').textContent = label;
+}
+
+// ── Drag & Drop ────────────────────────────────────────────────────────────
+const dz = $('drop-zone');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag-over'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+dz.addEventListener('drop', e => {
+  e.preventDefault();
+  dz.classList.remove('drag-over');
+  const files = Array.from(e.dataTransfer.files).filter(f => f.name.endsWith('.csv'));
+  if (files.length) showFileList(files);
+});
+$('file-input').addEventListener('change', e => {
+  const files = Array.from(e.target.files);
+  if (files.length) showFileList(files);
+});
+
+function fmtBytes(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+  return (b / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+function showFileList(files) {
+  const fl = $('file-list');
+  fl.innerHTML = '';
+  files.forEach(f => {
+    const chip = document.createElement('div');
+    chip.className = 'file-chip';
+    chip.innerHTML = `<span>📄</span><span class="chip-name">${f.name}</span><span class="chip-size">${fmtBytes(f.size)}</span>`;
+    fl.appendChild(chip);
+  });
+  fl.style.display = 'block';
+
+  // Si hay más de 1 archivo, mostrar botón de confirmar; si es 1, procesar directo
+  if (files.length === 1) {
+    processFiles(files);
+  } else {
+    // Reemplazar botón existente temporalmente con confirm
+    const existing = dz.querySelector('#confirm-btn');
+    if (existing) existing.remove();
+    const btn = document.createElement('button');
+    btn.id = 'confirm-btn';
+    btn.className = 'btn';
+    btn.style.marginTop = '14px';
+    btn.textContent = `Analizar ${files.length} archivos fusionados`;
+    btn.onclick = () => processFiles(files);
+    fl.appendChild(btn);
+  }
+}
+
+// ── CSV Parsing ────────────────────────────────────────────────────────────
+function parseCSV(text) {
+  // Quitar BOM si existe
+  const clean = text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text;
+  const lines = clean.split('\n');
+  const headers = parseCSVLine(lines[0]).map(h => h.trim());
+  const records = [];
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    const vals = parseCSVLine(line);
+    if (vals.length < 4) continue;
+    const obj = {};
+    headers.forEach((h, idx) => obj[h] = (vals[idx] || '').trim());
+    records.push(obj);
+  }
+  return records;
+}
+
+function parseCSVLine(line) {
+  const result = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"') { inQuotes = !inQuotes; }
+    else if (c === ',' && !inQuotes) { result.push(current); current = ''; }
+    else { current += c; }
+  }
+  result.push(current);
+  return result;
+}
+
+// ── Main processing ────────────────────────────────────────────────────────
+async function processFiles(files) {
+  $('upload-section').style.display = 'none';
+  $('progress-section').style.display = 'flex';
+
+  try {
+    const total = files.length;
+    let allRecords = [];
+
+    for (let i = 0; i < total; i++) {
+      const file = files[i];
+      const pct = Math.round(5 + (i / total) * 60);
+      setProgress(pct, `Leyendo archivo ${i + 1} de ${total}: ${file.name}`);
+      await sleep(60);
+
+      const text = await file.text();
+      const raw = parseCSV(text);
+      if (raw.length === 0) throw new Error(`El archivo "${file.name}" no tiene registros válidos o las columnas no coinciden con el formato GHL.`);
+      for (let j = 0; j < raw.length; j++) allRecords.push(raw[j]);
+    }
+
+    setProgress(70, `Procesando ${fmtN(allRecords.length)} transacciones...`);
+    await sleep(80);
+
+    const data = analyzeData(allRecords);
+    setProgress(85, 'Calculando métricas...');
+    await sleep(80);
+
+    setProgress(95, 'Generando dashboard...');
+    await sleep(80);
+
+    const label = total === 1 ? files[0].name : `${total} archivos fusionados`;
+    renderDashboard(data, label);
+    setProgress(100, 'Listo');
+    await sleep(200);
+
+    $('progress-section').style.display = 'none';
+    $('dashboard').style.display = 'block';
+
+  } catch (err) {
+    console.error('[WalletAnalyzer]', err);
+    $('progress-section').style.display = 'none';
+    $('upload-section').style.display = 'flex';
+    const hint = $('upload-hint');
+    hint.innerHTML = `<span style="color:var(--danger)">❌ Error: ${err.message}</span>`;
+    hint.style.color = 'var(--danger)';
+    setTimeout(() => { hint.textContent = 'Soporta múltiples exportaciones de GoHighLevel Wallet Transactions — se fusionan automáticamente'; hint.style.color = ''; }, 8000);
+  }
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// ── Analysis ───────────────────────────────────────────────────────────────
+function analyzeData(records) {
+  const byLocation = {};
+  const byType = {};
+  const byDate = {};
+  const byHour = {};
+  const recharges = [];
+  let allDates = [];  // solo se usa para contar; min/max se calculan al vuelo
+  let _minTs = Infinity, _maxTs = -Infinity, _hasDate = false;
+
+  for (const r of records) {
+    const loc = r['Location Name'] || 'Agency (sin location)';
+    const type = r['Transaction Type'] || 'Unknown';
+    const amount = parseAmount(r['Amount']);
+    const balance = parseAmount(r['Wallet Balance After Transaction']);
+    const dt = parseGHLDate(r['Activity Date']);
+    const dateKey = dt ? dt.toISOString().slice(0,10) : 'unknown';
+    const hour = dt ? dt.getHours() : 0;
+
+    if (dt) {
+      const ts = dt.getTime();
+      if (ts < _minTs) _minTs = ts;
+      if (ts > _maxTs) _maxTs = ts;
+      _hasDate = true;
+      allDates.push(1); // solo para contar
+    }
+
+    // Recargas: se acumulan aparte — son ingresos, no gastos
+    if (type === 'Recharge') {
+      if (!byType['Recharge']) byType['Recharge'] = { count: 0, total: 0 };
+      byType['Recharge'].count++;
+      byType['Recharge'].total += amount;
+      recharges.push({ date: r['Activity Date'], amount, balance, desc: r['Description'] || '' });
+      continue; // no contaminar gastos con recargas
+    }
+
+    // By location — solo gastos (sin recargas)
+    if (!byLocation[loc]) byLocation[loc] = { count: 0, total: 0, location_id: r['Location Id'] || '', byType: {}, byDate: {}, byHour: {}, recharges: [] };
+    const locObj = byLocation[loc];
+    locObj.count++;
+    locObj.total += amount;
+
+    // Sub-agregados por location
+    if (!locObj.byType[type]) locObj.byType[type] = { count: 0, total: 0 };
+    locObj.byType[type].count++;
+    locObj.byType[type].total += amount;
+    if (!locObj.byDate[dateKey]) locObj.byDate[dateKey] = { count: 0, total: 0, balance: 0 };
+    locObj.byDate[dateKey].count++;
+    locObj.byDate[dateKey].total += amount;
+    locObj.byDate[dateKey].balance = balance;
+    if (!locObj.byHour[hour]) locObj.byHour[hour] = 0;
+    locObj.byHour[hour]++;
+
+    // Agregados globales — solo gastos
+    if (!byType[type]) byType[type] = { count: 0, total: 0 };
+    byType[type].count++;
+    byType[type].total += amount;
+    if (!byDate[dateKey]) byDate[dateKey] = { count: 0, total: 0, balance: 0 };
+    byDate[dateKey].count++;
+    byDate[dateKey].total += amount;
+    byDate[dateKey].balance = balance;
+    if (!byHour[hour]) byHour[hour] = 0;
+    byHour[hour]++;
+  }
+
+  const grandTotal = Object.values(byLocation).reduce((s, v) => s + v.total, 0);
+  const grandCount = Object.values(byLocation).reduce((s, v) => s + v.count, 0); // excluye recargas
+  const days = _hasDate ? Math.max(1, Math.ceil((_maxTs - _minTs) / 86400000) + 1) : 1;
+
+  // Sort locations by total
+  const sortedLocs = Object.entries(byLocation).sort((a,b) => b[1].total - a[1].total);
+
+  // Daily metrics
+  const dailyAmounts = Object.values(byDate).map(v => v.total);
+  const avgDaily = dailyAmounts.reduce((s,v) => s+v, 0) / (dailyAmounts.length || 1);
+
+  // Anomalies
+  const anomalies = detectAnomalies(byLocation, byType, byDate, grandTotal, avgDaily);
+
+  // Email cost
+  const emailData = byType['Emails'];
+  const costPerEmail = emailData ? emailData.total / emailData.count : 0.000675;
+
+  return {
+    records: grandCount,
+    days,
+    grandTotal,
+    grandCount,
+    byLocation: sortedLocs,
+    byType,
+    byDate,
+    byHour,
+    recharges,
+    anomalies,
+    avgDaily,
+    costPerEmail,
+    dateRange: _hasDate ? {
+      start: new Date(_minTs).toLocaleDateString('es-ES'),
+      end: new Date(_maxTs).toLocaleDateString('es-ES'),
+    } : { start: '—', end: '—' },
+    projections: {
+      weekly: avgDaily * 7,
+      monthly: avgDaily * 30,
+      annual: avgDaily * 365,
+      rechargeFreqDays: avgDaily > 0 ? 50 / avgDaily : 0,
+      burnRateHour: grandTotal / (days * 24),
+    }
+  };
+}
+
+function detectAnomalies(byLocation, byType, byDate, grandTotal, avgDaily) {
+  const anomalies = [];
+
+  // Concentration risk
+  for (const [loc, v] of Object.entries(byLocation)) {
+    const pct = grandTotal > 0 ? v.total / grandTotal * 100 : 0;
+    if (pct > 90) {
+      anomalies.push({ severity: 'high', title: 'Riesgo de Concentración Crítico',
+        desc: `"${loc}" representa el ${pct.toFixed(1)}% del gasto total. Si este cliente reduce actividad, el impacto en costos será drástico.` });
+    } else if (pct > 70) {
+      anomalies.push({ severity: 'medium', title: 'Riesgo de Concentración',
+        desc: `"${loc}" representa el ${pct.toFixed(1)}% del gasto total.` });
+    }
+  }
+
+  // Rapid depletion
+  const rechargeFreq = avgDaily > 0 ? 50 / avgDaily : 99;
+  if (rechargeFreq < 3) {
+    anomalies.push({ severity: 'high', title: 'Agotamiento Rápido del Wallet',
+      desc: `A este ritmo de gasto, el wallet se agota en ~${rechargeFreq.toFixed(1)} días. Considera aumentar el límite de auto-recarga.` });
+  } else if (rechargeFreq < 7) {
+    anomalies.push({ severity: 'medium', title: 'Frecuencia de Recarga Alta',
+      desc: `El wallet necesita recarga cada ~${rechargeFreq.toFixed(1)} días. Monitorea el nivel de saldo.` });
+  }
+
+  // Volume spikes in daily data
+  const dailyCounts = Object.values(byDate).map(v => v.count);
+  if (dailyCounts.length >= 2) {
+    const mean = dailyCounts.reduce((s,v) => s+v, 0) / dailyCounts.length;
+    const std = Math.sqrt(dailyCounts.reduce((s,v) => s + Math.pow(v-mean,2), 0) / dailyCounts.length);
+    for (const [day, v] of Object.entries(byDate)) {
+      if (std > 0 && v.count > mean + 2*std) {
+        const z = ((v.count - mean) / std).toFixed(1);
+        anomalies.push({ severity: 'medium', title: `Pico de Volumen — ${day}`,
+          desc: `${fmtN(v.count)} transacciones ese día (media: ${Math.round(mean)}, z-score: ${z}σ)` });
+      }
+    }
+  }
+
+  return anomalies.sort((a,b) => ({high:0,medium:1,low:2}[a.severity] - {high:0,medium:1,low:2}[b.severity]));
+}
+
+// ── Label system ───────────────────────────────────────────────────────────
+const LABELS_KEY = 'wallet_loc_labels';
+function getLabels() {
+  try { return JSON.parse(localStorage.getItem(LABELS_KEY) || '{}'); } catch { return {}; }
+}
+function cycleLabel(loc) {
+  const labels = getLabels();
+  const cur = labels[loc] || null;
+  const next = cur === null ? 'TSS' : cur === 'TSS' ? 'MCK' : null;
+  if (next) labels[loc] = next; else delete labels[loc];
+  localStorage.setItem(LABELS_KEY, JSON.stringify(labels));
+  renderClientTable(_globalData);
+}
+
+let _activeFilter = 'all';
+function setLabelFilter(f) {
+  _activeFilter = f;
+  document.querySelectorAll('.filter-btn').forEach(b => {
+    b.className = 'filter-btn';
+    if (b.dataset.filter === f) {
+      b.classList.add(f === 'all' ? 'active' : f === 'TSS' ? 'active-tss' : f === 'MCK' ? 'active-mck' : 'active-none');
+    }
+  });
+  const view = f === 'all' ? _globalData : deriveFilteredData(_globalData, f);
+  updateMetaInfo(view);
+  renderAlerts(view.anomalies);
+  renderKPIs(view);
+  renderCharts(view);
+  renderProjections(view);
+  renderTypeTable(view);
+  renderDailyTable(view);
+  renderRechargeTable(view);
+  renderClientTable(_globalData); // tabla siempre desde globalData, filtro visual en filas
+}
+
+// Fusiona sub-agregados de las locations que pasan el filtro
+function deriveFilteredData(data, filter) {
+  const labels = getLabels();
+  const filteredLocs = data.byLocation.filter(([loc]) => {
+    const lbl = labels[loc] || null;
+    if (filter === 'none') return lbl === null;
+    return lbl === filter;
+  });
+
+  const byType = {}, byDate = {}, byHour = {};
+  let grandTotal = 0, grandCount = 0;
+  let minTs = Infinity, maxTs = -Infinity, hasDate = false;
+
+  for (const [, v] of filteredLocs) {
+    grandTotal += v.total;
+    grandCount += v.count;
+
+    for (const [type, tv] of Object.entries(v.byType)) {
+      if (!byType[type]) byType[type] = { count: 0, total: 0 };
+      byType[type].count += tv.count;
+      byType[type].total += tv.total;
+    }
+    for (const [day, dv] of Object.entries(v.byDate)) {
+      if (!byDate[day]) byDate[day] = { count: 0, total: 0, balance: 0 };
+      byDate[day].count += dv.count;
+      byDate[day].total += dv.total;
+      byDate[day].balance = dv.balance;
+      const ts = new Date(day).getTime();
+      if (!isNaN(ts)) { if (ts < minTs) minTs = ts; if (ts > maxTs) maxTs = ts; hasDate = true; }
+    }
+    for (const [h, hv] of Object.entries(v.byHour)) {
+      if (!byHour[h]) byHour[h] = 0;
+      byHour[h] += hv;
+    }
+  }
+
+  // Recargas siempre globales (son del wallet de agencia, no de locations)
+  byType['Recharge'] = data.byType['Recharge'] || { count: 0, total: 0 };
+  const recharges = data.recharges;
+
+  const days = hasDate ? Math.max(1, Math.ceil((maxTs - minTs) / 86400000) + 1) : 1;
+  const dailyAmounts = Object.values(byDate).map(d => d.total);
+  const avgDaily = dailyAmounts.reduce((s, v) => s + v, 0) / (dailyAmounts.length || 1);
+  const emailData = byType['Emails'];
+  const costPerEmail = emailData ? emailData.total / emailData.count : 0.000675;
+  const anomalies = detectAnomalies(Object.fromEntries(filteredLocs), byType, byDate, grandTotal, avgDaily);
+
+  return {
+    records: grandCount, grandTotal, grandCount, days,
+    byLocation: filteredLocs,
+    byType, byDate, byHour, recharges, anomalies, avgDaily, costPerEmail,
+    dateRange: hasDate ? {
+      start: new Date(minTs).toLocaleDateString('es-ES'),
+      end: new Date(maxTs).toLocaleDateString('es-ES'),
+    } : { start: '—', end: '—' },
+    projections: {
+      weekly: avgDaily * 7, monthly: avgDaily * 30, annual: avgDaily * 365,
+      rechargeFreqDays: avgDaily > 0 ? 50 / avgDaily : 0,
+      burnRateHour: grandTotal / (days * 24),
+    }
+  };
+}
+
+// ── Render Dashboard ───────────────────────────────────────────────────────
+let chartInstances = {};
+let _globalData = null;  // guardado para el export PDF
+
+function updateMetaInfo(data) {
+  const filterLabel = _activeFilter === 'all' ? '' : ` · Filtro: ${_activeFilter === 'none' ? 'Sin etiqueta' : _activeFilter}`;
+  $('meta-info').textContent = `${_globalData.filename} · ${fmtN(data.records)} transacciones · ${data.dateRange.start} → ${data.dateRange.end} (${data.days} días)${filterLabel}`;
+}
+
+function renderDashboard(data, filename) {
+  _globalData = { ...data, filename };  // guardar para PDF
+  _activeFilter = 'all';
+  // Meta info
+  $('meta-info').textContent = `${filename} · ${fmtN(data.records)} transacciones · ${data.dateRange.start} → ${data.dateRange.end} (${data.days} días)`;
+
+  // Alerts
+  renderAlerts(data.anomalies);
+
+  // KPIs
+  renderKPIs(data);
+
+  // Charts
+  renderCharts(data);
+
+  // Projections
+  renderProjections(data);
+
+  // Tables
+  renderClientTable(data);
+  renderTypeTable(data);
+  renderDailyTable(data);
+  renderRechargeTable(data);
+}
+
+function renderAlerts(anomalies) {
+  const container = $('alerts-container');
+  if (!anomalies.length) { container.innerHTML = ''; return; }
+  const icons = { high: '🔴', medium: '🟡', low: '🟢' };
+  container.innerHTML = `
+    <div class="section-title">🚨 Alertas Detectadas</div>
+    <div class="alert-grid">
+      ${anomalies.map(a => `
+        <div class="alert-card ${a.severity}">
+          <span class="alert-icon">${icons[a.severity]}</span>
+          <div>
+            <div class="alert-title">${a.title}</div>
+            <div class="alert-desc">${a.desc}</div>
+          </div>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+function renderKPIs(data) {
+  const emailCost = data.byType['Emails'] || { total: 0, count: 0 };
+  const rechargeData = data.byType['Recharge'] || { total: 0, count: 0 };
+  const realEmailSpend = emailCost.total;
+  const balance = rechargeData.total - data.grandTotal;
+  const kpis = [
+    { label: 'Gasto Total', value: fmt(data.grandTotal, 2), sub: `${fmtN(data.grandCount)} transacciones`, cls: 'danger' },
+    { label: 'Total Recargado', value: fmt(rechargeData.total, 2), sub: `${fmtN(rechargeData.count)} recargas`, cls: 'green' },
+    { label: 'Balance Neto', value: fmt(balance, 2), sub: balance >= 0 ? 'Saldo positivo' : 'Saldo negativo', cls: balance >= 0 ? 'green' : 'danger' },
+    { label: 'Gasto en Emails', value: fmt(realEmailSpend, 2), sub: `${fmtN(emailCost.count)} emails enviados`, cls: 'accent' },
+    { label: 'Costo por Email', value: '$' + data.costPerEmail.toFixed(6), sub: 'Tarifa unitaria GHL', cls: '' },
+    { label: 'Clientes Activos', value: data.byLocation.length, sub: 'Locations con transacciones', cls: 'green' },
+    { label: 'Gasto Diario Prom.', value: fmt(data.avgDaily, 2), sub: `${fmtN(Math.round(data.grandCount / data.days))} tx/día`, cls: '' },
+    { label: 'Proyección Mensual', value: fmt(data.projections.monthly, 2), sub: 'Proyección de gasto', cls: 'warn' },
+    { label: 'Recarga cada', value: data.projections.rechargeFreqDays.toFixed(1) + ' días', sub: 'Con auto-recarga de $50', cls: data.projections.rechargeFreqDays < 3 ? 'danger' : 'warn' },
+  ];
+  $('kpi-grid').innerHTML = kpis.map(k => `
+    <div class="kpi-card ${k.cls}">
+      <div class="label">${k.label}</div>
+      <div class="value">${k.value}</div>
+      <div class="sub">${k.sub}</div>
+    </div>
+  `).join('');
+}
+
+function destroyChart(id) {
+  if (chartInstances[id]) { chartInstances[id].destroy(); delete chartInstances[id]; }
+}
+
+function renderCharts(data) {
+  const COLORS = ['#6366f1','#10b981','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#f97316','#84cc16','#ec4899','#14b8a6'];
+
+  // Chart 1: Top 10 clients by spend (excluding Agency/Recharge)
+  destroyChart('chart-clients');
+  const clientData = data.byLocation
+    .filter(([loc]) => loc !== 'Agency (sin location)')
+    .slice(0, 10);
+  chartInstances['chart-clients'] = new Chart($('chart-clients'), {
+    type: 'bar',
+    data: {
+      labels: clientData.map(([loc]) => loc.length > 20 ? loc.slice(0,18)+'…' : loc),
+      datasets: [{ data: clientData.map(([,v]) => v.total), backgroundColor: COLORS, borderRadius: 6 }]
+    },
+    options: { plugins: { legend: { display: false } }, scales: {
+      x: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: '#2d3050' } },
+      y: { ticks: { color: '#94a3b8', callback: v => '$'+v.toFixed(2) }, grid: { color: '#2d3050' } }
+    }, responsive: true, maintainAspectRatio: false }
+  });
+
+  // Chart 2: Donut por tipo (solo gastos, sin recharges)
+  destroyChart('chart-types');
+  const typeEntries = Object.entries(data.byType).filter(([t]) => t !== 'Recharge');
+  chartInstances['chart-types'] = new Chart($('chart-types'), {
+    type: 'doughnut',
+    data: {
+      labels: typeEntries.map(([t]) => t),
+      datasets: [{ data: typeEntries.map(([,v]) => v.total), backgroundColor: COLORS, borderWidth: 2, borderColor: '#1a1d2e' }]
+    },
+    options: {
+      plugins: { legend: { labels: { color: '#94a3b8', font: { size: 11 } } } },
+      responsive: true, maintainAspectRatio: false
+    }
+  });
+
+  // Chart 3: Daily transactions
+  destroyChart('chart-daily');
+  const sortedDays = Object.entries(data.byDate).sort((a,b) => a[0].localeCompare(b[0]));
+  chartInstances['chart-daily'] = new Chart($('chart-daily'), {
+    type: 'bar',
+    data: {
+      labels: sortedDays.map(([d]) => d),
+      datasets: [
+        { label: 'Transacciones', data: sortedDays.map(([,v]) => v.count), backgroundColor: '#6366f1', borderRadius: 6 },
+      ]
+    },
+    options: { plugins: { legend: { labels: { color: '#94a3b8' } } }, scales: {
+      x: { ticks: { color: '#94a3b8' }, grid: { color: '#2d3050' } },
+      y: { ticks: { color: '#94a3b8' }, grid: { color: '#2d3050' } }
+    }, responsive: true, maintainAspectRatio: false }
+  });
+
+  // Chart 4: Hourly activity
+  destroyChart('chart-hourly');
+  const hourData = Array.from({ length: 24 }, (_, h) => data.byHour[h] || 0);
+  chartInstances['chart-hourly'] = new Chart($('chart-hourly'), {
+    type: 'bar',
+    data: {
+      labels: Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2,'0')}h`),
+      datasets: [{ label: 'Transacciones', data: hourData, backgroundColor: '#10b981', borderRadius: 4 }]
+    },
+    options: { plugins: { legend: { display: false } }, scales: {
+      x: { ticks: { color: '#94a3b8', font: { size: 9 } }, grid: { color: '#2d3050' } },
+      y: { ticks: { color: '#94a3b8' }, grid: { color: '#2d3050' } }
+    }, responsive: true, maintainAspectRatio: false }
+  });
+}
+
+function renderProjections(data) {
+  const p = data.projections;
+  $('proj-grid').innerHTML = `
+    <div class="proj-card">
+      <div class="period">📅 Semanal</div>
+      <div class="amount text-green">${fmt(p.weekly, 2)}</div>
+      <div class="note">7 días proyectados</div>
+    </div>
+    <div class="proj-card">
+      <div class="period">🗓️ Mensual</div>
+      <div class="amount text-warn">${fmt(p.monthly, 2)}</div>
+      <div class="note">30 días proyectados</div>
+    </div>
+    <div class="proj-card">
+      <div class="period">📆 Anual</div>
+      <div class="amount text-danger">${fmt(p.annual, 0)}</div>
+      <div class="note">365 días proyectados</div>
+    </div>
+  `;
+}
+
+// Mapa de índice → nombre de location, para recuperarlo seguro desde data-idx
+let _locIndex = [];
+
+function renderClientTable(data) {
+  const grandTotal = data.grandTotal;
+  const days = data.days;
+  const tbody = $('tbody-clients');
+  const labels = getLabels();
+
+  const filtered = data.byLocation.filter(([loc]) => {
+    const lbl = labels[loc] || null;
+    if (_activeFilter === 'all') return true;
+    if (_activeFilter === 'none') return lbl === null;
+    return lbl === _activeFilter;
+  });
+
+  // Rebuilding the index every render so data-idx is always in sync
+  _locIndex = filtered.map(([loc]) => loc);
+
+  tbody.innerHTML = filtered.map(([loc, v], i) => {
+    const pct = grandTotal > 0 ? v.total / grandTotal * 100 : 0;
+    const avgDay = v.total / days;
+    const barW = Math.max(2, Math.round(pct * 1.5));
+    const lbl = labels[loc] || null;
+    const tagCls = lbl === 'TSS' ? 'tag-tss' : lbl === 'MCK' ? 'tag-mck' : 'tag-none';
+    const tagTxt = lbl || '+ Etiquetar';
+    return `<tr>
+      <td class="rank">${i+1}</td>
+      <td>${loc}</td>
+      <td><span class="tag ${tagCls} label-btn" data-idx="${i}" title="Clic: sin etiqueta → TSS → MCK → sin etiqueta">${tagTxt}</span></td>
+      <td>${fmtN(v.count)}</td>
+      <td>${fmt(v.total, 4)}</td>
+      <td>
+        <div class="pct-bar">
+          <div class="pct-bar-fill" style="width:${barW}px"></div>
+          <span>${fmtPct(pct)}</span>
+        </div>
+      </td>
+      <td>${'$' + (v.total / v.count).toFixed(6)}</td>
+      <td>${fmt(avgDay, 4)}</td>
+    </tr>`;
+  }).join('') || `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px">Sin cuentas con esta etiqueta</td></tr>`;
+}
+
+// Delegación de eventos — un solo listener en tbody, sin inline onclick
+document.addEventListener('click', e => {
+  const btn = e.target.closest('.label-btn');
+  if (!btn) return;
+  const idx = parseInt(btn.dataset.idx, 10);
+  const loc = _locIndex[idx];
+  if (loc !== undefined) cycleLabel(loc);
+});
+
+function renderTypeTable(data) {
+  const grandTotal = data.grandTotal;
+  const tagClass = { 'Emails': 'tag-email', 'Recharge': 'tag-recharge', 'LC Email Verification': 'tag-verify', 'Email Notifications': 'tag-notif' };
+  $('tbody-types').innerHTML = Object.entries(data.byType)
+    .sort((a,b) => b[1].total - a[1].total)
+    .map(([type, v]) => {
+      const pct = grandTotal > 0 ? v.total / grandTotal * 100 : 0;
+      const unitCost = v.count > 0 ? v.total / v.count : 0;
+      return `<tr>
+        <td><span class="tag ${tagClass[type]||'tag-notif'}">${type}</span></td>
+        <td>${fmtN(v.count)}</td>
+        <td>${fmt(v.total, 4)}</td>
+        <td>${'$' + unitCost.toFixed(6)}</td>
+        <td>${fmtPct(pct)}</td>
+      </tr>`;
+    }).join('');
+}
+
+function renderDailyTable(data) {
+  const sortedDays = Object.entries(data.byDate).sort((a,b) => a[0].localeCompare(b[0]));
+  $('tbody-daily').innerHTML = sortedDays.map(([day, v]) => `
+    <tr>
+      <td>${day}</td>
+      <td>${fmtN(v.count)}</td>
+      <td>${fmt(v.total, 4)}</td>
+      <td>${fmt(v.balance, 4)}</td>
+    </tr>
+  `).join('');
+}
+
+function renderRechargeTable(data) {
+  if (!data.recharges.length) return;
+  $('recharges-title').style.display = 'flex';
+  $('recharges-card').style.display = 'block';
+  $('tbody-recharges').innerHTML = data.recharges.map(r => `
+    <tr>
+      <td>${r.date}</td>
+      <td class="text-green">${fmt(r.amount, 2)}</td>
+      <td>${fmt(r.balance, 4)}</td>
+      <td class="text-muted" style="font-size:0.75rem">${r.desc.slice(0,80)}</td>
+    </tr>
+  `).join('');
+}
+
+// ── Export PDF ─────────────────────────────────────────────────────────────
+function exportPDF() {
+  if (!_globalData) return;
+  const btn = $('btn-pdf');
+  btn.textContent = '⏳ Abriendo vista previa...';
+
+  {
+    // 1. Capturar imágenes de los 4 charts actuales
+    const chartIds = ['chart-clients','chart-types','chart-daily','chart-hourly'];
+    const chartImgs = {};
+    for (const id of chartIds) {
+      const c = $(id);
+      chartImgs[id] = c ? c.toDataURL('image/png', 1.0) : null;
+    }
+
+    // 2. Construir HTML limpio optimizado para PDF (fondo blanco, A4)
+    const d = _globalData;
+    const now = new Date().toLocaleString('es-ES');
+    const grandTotal = d.grandTotal;
+    const emailOnly = d.byType['Emails'] ? d.byType['Emails'].total : 0;
+
+    const sevColor = { high: '#dc2626', medium: '#d97706', low: '#16a34a' };
+    const sevLabel = { high: '● ALTA', medium: '● MEDIA', low: '● BAJA' };
+
+    // Helper para filas de tabla con alternancia
+    const tableRow = (cells, idx) =>
+      `<tr${idx%2===1?' class="alt"':''}>${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
+
+    // Tabla clientes
+    const clientRows = d.byLocation.map(([loc, v], i) => {
+      const pct = grandTotal > 0 ? (v.total/grandTotal*100).toFixed(2) : '0.00';
+      const avgDay = (v.total / d.days).toFixed(4);
+      const unitCost = (v.total / v.count).toFixed(6);
+      return tableRow([i+1, loc, fmtN(v.count), '$'+v.total.toFixed(4), pct+'%', '$'+unitCost, '$'+avgDay], i);
+    }).join('');
+
+    // Tabla tipos
+    const typeRows = Object.entries(d.byType)
+      .sort((a,b) => b[1].total - a[1].total)
+      .map(([type, v], i) => {
+        const pct = grandTotal > 0 ? (v.total/grandTotal*100).toFixed(2) : '0.00';
+        const unit = v.count > 0 ? '$'+(v.total/v.count).toFixed(6) : '-';
+        return tableRow([type, fmtN(v.count), '$'+v.total.toFixed(4), unit, pct+'%'], i);
+      }).join('');
+
+    // Tabla diaria
+    const dailyRows = Object.entries(d.byDate)
+      .sort((a,b) => a[0].localeCompare(b[0]))
+      .map(([day, v], i) => tableRow([day, fmtN(v.count), '$'+v.total.toFixed(4), '$'+v.balance.toFixed(4)], i))
+      .join('');
+
+    // Tabla recargas
+    const rechargeRows = d.recharges.map((r, i) =>
+      tableRow([r.date, '$'+r.amount.toFixed(2), '$'+r.balance.toFixed(4)], i)
+    ).join('');
+
+    // Alertas
+    const alertsHtml = d.anomalies.length
+      ? d.anomalies.map(a => `
+          <div class="alert" style="border-left:4px solid ${sevColor[a.severity]};">
+            <div class="alert-title" style="color:${sevColor[a.severity]};">${sevLabel[a.severity]} &mdash; ${a.title}</div>
+            <div class="alert-desc">${a.desc}</div>
+          </div>`).join('')
+      : '<p style="color:#94a3b8;font-size:9pt;">Sin anomalias detectadas.</p>';
+
+    // KPI cards (2 columnas)
+    const kpis = [
+      ['Gasto en Emails', '$'+emailOnly.toFixed(2), `${fmtN((d.byType['Emails']||{count:0}).count)} emails enviados`],
+      ['Costo por Email', '$'+d.costPerEmail.toFixed(6), 'Tarifa unitaria GHL'],
+      ['Clientes Activos', d.byLocation.length, 'Locations con transacciones'],
+      ['Gasto Diario Prom.', '$'+d.avgDaily.toFixed(4), `${fmtN(Math.round(d.grandCount/d.days))} tx/día`],
+      ['Proyección Mensual', '$'+d.projections.monthly.toFixed(2), '30 días proyectados'],
+      ['Recarga cada', d.projections.rechargeFreqDays.toFixed(1)+' días', 'Con auto-recarga de $50'],
+    ];
+    const kpiHtml = `<table class="kpi-table">
+      <tr>${kpis.slice(0,3).map(k => `
+        <td class="kpi-cell">
+          <div class="kpi-label">${k[0]}</div>
+          <div class="kpi-value">${k[1]}</div>
+          <div class="kpi-sub">${k[2]}</div>
+        </td>`).join('')}
+      </tr>
+      <tr><td colspan="3" style="height:6px;background:transparent;border:none;"></td></tr>
+      <tr>${kpis.slice(3).map(k => `
+        <td class="kpi-cell">
+          <div class="kpi-label">${k[0]}</div>
+          <div class="kpi-value">${k[1]}</div>
+          <div class="kpi-sub">${k[2]}</div>
+        </td>`).join('')}
+      </tr>
+    </table>`;
+
+    // Proyecciones
+    const projHtml = `<table class="proj-table">
+      <tr>
+        ${[['Semanal (7 dias)', d.projections.weekly, '#16a34a'],
+           ['Mensual (30 dias)', d.projections.monthly, '#d97706'],
+           ['Anual (365 dias)', d.projections.annual, '#dc2626']].map(([label, val, color]) => `
+          <td class="proj-cell">
+            <div class="proj-label">${label}</div>
+            <div class="proj-value" style="color:${color};">$${val.toFixed(2)}</div>
+          </td>`).join('')}
+      </tr>
+    </table>`;
+
+    // HTML del documento PDF
+    const pdfHtml = `<!DOCTYPE html><html lang="es"><head>
+      <meta charset="UTF-8"/>
+      <style>
+        @page { size: A4; margin: 14mm 14mm 14mm 14mm; }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: Arial, Helvetica, sans-serif; color: #1e293b; background: #fff; font-size: 10pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .page { width: 100%; }
+
+        /* Encabezado */
+        .header { background: #1e293b !important; color: #fff !important; padding: 16px 20px; border-radius: 6px; margin-bottom: 14px; }
+        .header .agency { font-size: 7.5pt; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #94a3b8 !important; margin-bottom: 3px; }
+        .header h1 { font-size: 16pt; font-weight: 800; color: #fff !important; margin-bottom: 3px; }
+        .header .meta { font-size: 8pt; color: #cbd5e1 !important; }
+
+        /* Secciones */
+        h2 { font-size: 9pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #475569; border-bottom: 1.5px solid #e2e8f0; padding-bottom: 4px; margin: 14px 0 8px; }
+
+        /* Alertas */
+        .alert { margin-bottom: 6px; padding: 8px 10px 8px 14px; background: #f8fafc !important; border-radius: 4px; }
+        .alert-title { font-size: 7.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 2px; }
+        .alert-desc { font-size: 8pt; color: #475569; }
+
+        /* KPI grid */
+        .kpi-table { width: 100%; border-collapse: separate; border-spacing: 6px; margin-bottom: 10px; }
+        .kpi-cell { width: 33%; padding: 9px 11px; border: 1px solid #e2e8f0 !important; border-radius: 5px; background: #f8fafc !important; vertical-align: top; }
+        .kpi-label { font-size: 7pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; margin-bottom: 3px; }
+        .kpi-value { font-size: 17pt; font-weight: 800; color: #1e293b; line-height: 1.1; }
+        .kpi-sub { font-size: 7.5pt; color: #64748b; margin-top: 2px; }
+
+        /* Charts */
+        .chart-grid { display: table; width: 100%; border-collapse: separate; border-spacing: 6px; margin-bottom: 10px; }
+        .chart-row { display: table-row; }
+        .chart-cell { display: table-cell; width: 50%; vertical-align: top; padding: 0 3px; }
+        .chart-label { font-size: 7.5pt; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 4px; }
+        img.chart { width: 100%; height: auto; border: 1px solid #e2e8f0; border-radius: 4px; display: block; }
+
+        /* Proyecciones */
+        .proj-table { width: 100%; border-collapse: separate; border-spacing: 6px; margin-bottom: 10px; }
+        .proj-cell { width: 33%; padding: 12px; text-align: center; border: 1px solid #e2e8f0 !important; border-radius: 5px; background: #f8fafc !important; }
+        .proj-label { font-size: 7pt; font-weight: 700; text-transform: uppercase; color: #94a3b8; margin-bottom: 4px; }
+        .proj-value { font-size: 18pt; font-weight: 800; }
+
+        /* Tablas de datos */
+        table.data { width: 100%; border-collapse: collapse; font-size: 8pt; margin-bottom: 6px; }
+        table.data thead tr { background: #1e293b !important; }
+        table.data th { color: #fff !important; padding: 5px 7px; text-align: left; font-size: 7pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
+        table.data td { padding: 4.5px 7px; color: #334155; border-bottom: 1px solid #f1f5f9; }
+        table.data tr.alt td { background: #f8fafc !important; }
+
+        /* Saltos de página */
+        .page-break { page-break-before: always; padding-top: 4mm; }
+
+        /* Footer */
+        .footer { margin-top: 16px; padding-top: 8px; border-top: 1px solid #e2e8f0; font-size: 7.5pt; color: #94a3b8; text-align: center; }
+
+        @media print {
+          body { font-size: 10pt; }
+          .header { background: #1e293b !important; -webkit-print-color-adjust: exact; }
+          table.data thead tr { background: #1e293b !important; -webkit-print-color-adjust: exact; }
+          table.data tr.alt td { background: #f8fafc !important; -webkit-print-color-adjust: exact; }
+          .kpi-cell, .proj-cell { background: #f8fafc !important; -webkit-print-color-adjust: exact; }
+          .alert { background: #f8fafc !important; -webkit-print-color-adjust: exact; }
+        }
+      </style>
+    </head><body><div class="page">
+
+      <!-- CABECERA -->
+      <div class="header">
+        <div class="agency">M. Graell Digital Marketing Agency</div>
+        <h1>Reporte de Análisis — Wallet GHL</h1>
+        <div class="meta">Generado: ${now} &nbsp;·&nbsp; Periodo: ${d.dateRange.start} → ${d.dateRange.end} (${d.days} días) &nbsp;·&nbsp; ${fmtN(d.records)} transacciones &nbsp;·&nbsp; ${d.byLocation.length} clientes</div>
+      </div>
+
+      <!-- ALERTAS -->
+      ${d.anomalies.length ? `<h2>Alertas Detectadas</h2>${alertsHtml}` : ''}
+
+      <!-- KPIs -->
+      <h2>Executive Summary</h2>
+      ${kpiHtml}
+
+      <!-- GRAFICOS -->
+      <h2>Analisis Visual</h2>
+      <table style="width:100%;border-collapse:collapse;margin-bottom:8px;table-layout:fixed;">
+        <tr>
+          <td style="width:50%;padding-right:5px;vertical-align:top;">
+            <div class="chart-label">Gasto por Cliente (Top 10)</div>
+            ${chartImgs['chart-clients'] ? `<img class="chart" src="${chartImgs['chart-clients']}"/>` : ''}
+          </td>
+          <td style="width:50%;padding-left:5px;vertical-align:top;">
+            <div class="chart-label">Distribucion por Tipo</div>
+            ${chartImgs['chart-types'] ? `<img class="chart" src="${chartImgs['chart-types']}"/>` : ''}
+          </td>
+        </tr>
+        <tr><td colspan="2" style="height:6px;"></td></tr>
+        <tr>
+          <td style="width:50%;padding-right:5px;vertical-align:top;">
+            <div class="chart-label">Tendencia Diaria</div>
+            ${chartImgs['chart-daily'] ? `<img class="chart" src="${chartImgs['chart-daily']}"/>` : ''}
+          </td>
+          <td style="width:50%;padding-left:5px;vertical-align:top;">
+            <div class="chart-label">Actividad por Hora</div>
+            ${chartImgs['chart-hourly'] ? `<img class="chart" src="${chartImgs['chart-hourly']}"/>` : ''}
+          </td>
+        </tr>
+      </table>
+
+      <!-- PROYECCIONES -->
+      <h2>Proyecciones de Presupuesto</h2>
+      ${projHtml}
+      <p style="font-size:8pt;color:#64748b;margin-bottom:10px;">
+        Burn rate: $${d.projections.burnRateHour.toFixed(6)}/hora &nbsp;·&nbsp;
+        Frecuencia de recarga automatica: ~${d.projections.rechargeFreqDays.toFixed(1)} dias (con auto-recarga de $50)
+      </p>
+
+      <!-- TABLAS — nueva pagina -->
+      <div class="page-break"></div>
+
+      <h2>Desglose por Cliente / Location</h2>
+      <table class="data">
+        <thead><tr><th style="width:4%">#</th><th style="width:30%">Cliente</th><th style="width:13%">Transacciones</th><th style="width:12%">Gasto Total</th><th style="width:9%">% Total</th><th style="width:14%">Costo / Tx</th><th style="width:14%">Prom. Diario</th></tr></thead>
+        <tbody>${clientRows}</tbody>
+      </table>
+
+      <h2>Por Tipo de Transaccion</h2>
+      <table class="data">
+        <thead><tr><th style="width:28%">Tipo</th><th style="width:15%">Cantidad</th><th style="width:18%">Gasto Total</th><th style="width:20%">Costo Unitario</th><th style="width:15%">% Total</th></tr></thead>
+        <tbody>${typeRows}</tbody>
+      </table>
+
+      <h2>Tendencia Diaria</h2>
+      <table class="data">
+        <thead><tr><th style="width:25%">Fecha</th><th style="width:25%">Transacciones</th><th style="width:25%">Gasto</th><th style="width:25%">Balance Final</th></tr></thead>
+        <tbody>${dailyRows}</tbody>
+      </table>
+
+      ${d.recharges.length ? `
+        <h2>Recargas de Wallet</h2>
+        <table class="data">
+          <thead><tr><th style="width:40%">Fecha</th><th style="width:20%">Monto</th><th style="width:40%">Balance Posterior</th></tr></thead>
+          <tbody>${rechargeRows}</tbody>
+        </table>
+      ` : ''}
+
+      <div class="footer">Wallet Transaction Analyzer — M. Graell Digital Marketing Agency &nbsp;·&nbsp; ${now}</div>
+
+    </div></body></html>`;
+
+    // 3. Abrir en ventana nueva y disparar impresión nativa
+    const win = window.open('', '_blank', 'width=900,height=700');
+    win.document.write(pdfHtml);
+    win.document.close();
+    win.focus();
+    // Esperar a que carguen las imágenes embebidas antes de imprimir
+    win.onload = () => { win.print(); };
+    // Fallback si onload ya disparó
+    setTimeout(() => { try { win.print(); } catch(e){} }, 800);
+
+    btn.textContent = '⬇️ Exportar PDF';
+  }
+}
+
+// ── Export Markdown ────────────────────────────────────────────────────────
+function exportMarkdown() {
+  const meta = $('meta-info').textContent;
+  let md = `# Reporte de Análisis — Wallet GHL\n\n`;
+  md += `**Generado:** ${new Date().toLocaleString('es-ES')}  \n`;
+  md += `**Datos:** ${meta}\n\n---\n\n`;
+  md += `_Reporte generado desde Wallet Transaction Analyzer_\n`;
+  const blob = new Blob([md], { type: 'text/markdown' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'wallet_report.md';
+  a.click();
+}
+
+function resetApp() {
+  $('dashboard').style.display = 'none';
+  $('upload-section').style.display = 'flex';
+  $('file-input').value = '';
+  const fl = $('file-list');
+  fl.innerHTML = '';
+  fl.style.display = 'none';
+  const confirmBtn = document.getElementById('confirm-btn');
+  if (confirmBtn) confirmBtn.remove();
+  Object.keys(chartInstances).forEach(destroyChart);
+}
+</script>
+</body>
+</html>
